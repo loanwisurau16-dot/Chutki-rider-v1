@@ -5,7 +5,7 @@ on:
     branches: [ "main", "master" ]
   pull_request:
     branches: [ "main", "master" ]
-  workflow_dispatch: # Isse aap GitHub par "Run workflow" button daba kar kabhi bhi APK build kar sakte hain
+  workflow_dispatch:
 
 jobs:
   build:
@@ -22,12 +22,25 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Environment Files & Keystore
+      - name: Setup Gradle & Project Environment
         run: |
-          # Agar .env nahi hai to dummy create karein taaki build na ruke
+          # 1. Project root locate karein (jahan settings.gradle ya build.gradle hai)
+          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+            echo "Project directory found at: $PROJECT_DIR"
+            cd "$PROJECT_DIR"
+          fi
+
+          # 2. Agar gradlew file missing hai to khud create karein
+          if [ ! -f "gradlew" ]; then
+            echo "gradlew not found, generating wrapper..."
+            gradle wrapper
+          fi
+          chmod +x gradlew
+
+          # 3. Environment & Keystore ready karein
           touch .env
-          
-          # Debug keystore generate karein (agar project root me na ho)
           if [ ! -f "debug.keystore" ]; then
             keytool -genkey -v -keystore debug.keystore -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -35,15 +48,17 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Grant Execute Permission to Gradle
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            cd $(dirname "$SETTINGS_FILE")
+          fi
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Chutki-Rider-Debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: "**/build/outputs/apk/debug/*.apk"
           retention-days: 14
