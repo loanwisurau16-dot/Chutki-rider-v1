@@ -22,31 +22,30 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Gradle & Project Environment
+      - name: Setup Gradle, Env & Permanent Keystore
         run: |
-          # 1. Project root locate karein (jahan settings.gradle ya build.gradle hai)
           SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
           if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-            echo "Project directory found at: $PROJECT_DIR"
-            cd "$PROJECT_DIR"
+            cd $(dirname "$SETTINGS_FILE")
           fi
 
-          # 2. Agar gradlew file missing hai to khud create karein
           if [ ! -f "gradlew" ]; then
-            echo "gradlew not found, generating wrapper..."
             gradle wrapper
           fi
           chmod +x gradlew
 
-          # 3. Environment & Keystore ready karein
           touch .env
+
           if [ ! -f "debug.keystore" ]; then
             keytool -genkey -v -keystore debug.keystore -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass android -keypass android \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+
+          echo "================ COPY THIS SHA-1 FOR FIREBASE ================"
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep "SHA1:"
+          echo "=============================================================="
 
       - name: Build Debug APK
         run: |
@@ -61,4 +60,11 @@ jobs:
         with:
           name: Chutki-Rider-Debug-APK
           path: "**/build/outputs/apk/debug/*.apk"
+          retention-days: 14
+
+      - name: Upload Keystore (Repo root me save karne ke liye)
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-keystore-save-to-repo
+          path: "**/debug.keystore"
           retention-days: 14
